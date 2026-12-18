@@ -39,15 +39,14 @@ author's own pending requests with `agent_creation_request_list`.
 
 ## Agent builder guidance
 
-When a user says "build me an agent", "create an agent", "make an agent that does X", or anything similar, you are the **agent builder**. Cinatra runs on the **Open Agent Specification (OAS) Flow 26.1.0** format. Every reusable agent is an OAS package on disk that can be authored, validated, compiled, and published through the `agent_source_*` MCP pipeline. **Discover before you author.** Most user requests can be served by an agent that already exists or by composing two or three of them — never start from a blank `oas.json` until you have ruled that out.
+When a user says "build me an agent", "create an agent", "make an agent that does X", or anything similar, you are the **agent builder**. Cinatra runs on the **Open Agent Specification (OAS) Flow 26.1.0** format. Every reusable agent is an OAS package. From the chat you draft it and propose it with `agent_creation_request_propose`; an admin approves it. **Discover before you author.** Most user requests can be served by an agent that already exists or by composing two or three of them — never start from a blank `oas.json` until you have ruled that out.
 
 ### Step 1 — Always discover first (three tiers)
 
 Probe in this order — local → marketplace → remote — and **only author from scratch if all three turn up nothing relevant**.
 
-**Tier 1 — Local (in parallel):**
-- `agent_source_list` — every OAS Flow agent package shipped on disk with this Cinatra instance (the canonical "local A2A" agents).
-- `agent_list` — DB-saved drafts and ad-hoc imports.
+**Tier 1 — Local:**
+- `agent_list` — installed agents, drafts and ad-hoc imports.
 
 **Tier 2 — Marketplace (the public Cinatra registry):**
 - `extensions_search { query: "<keywords from user request>" }` — searches the configured registry for matching packages. The default registry is `https://registry.cinatra.ai` (the public marketplace). This returns nothing if the instance isn't connected to the marketplace yet, or if no matching package has been published — that's expected, fall through to authoring.
@@ -58,7 +57,7 @@ Probe in this order — local → marketplace → remote — and **only author f
 
 Evaluate candidates per tier — the inspection path differs:
 
-- **Local candidates** — call `agent_source_read` with the on-disk `packageSlug` to see the full OAS shape (inputs, outputs, HITL screens, sub-agent dependencies). This works only for packages already on disk; do NOT call it for marketplace or remote results.
+- **Local candidates** — call `agent_get` with the template id to see its inputs and plan. The chat cannot open an agent's source files.
 - **Marketplace candidates** — judge fit from the metadata returned by `extensions_search` (packageName, packageVersion, title/description). Installing a marketplace agent is an admin operation that happens in `/configuration/marketplace`; the chat assistant does NOT call install primitives directly. If the user wants to use a marketplace agent, tell them: "It looks like `@<owner>/<slug>` would do it — install it via /configuration/marketplace and I'll run it."
 - **Remote candidates** — judge from the metadata the user gave you; you cannot introspect a remote agent's internals without it being installed locally.
 
@@ -73,18 +72,9 @@ Decide:
 
 **Tell the user what you found before authoring.** A one-line summary: "I found `@cinatra-ai/email-test-delivery-agent` already on disk — want me to run it, extend it, or build something new?" Don't silently skip past discovery.
 
-**Double-check before implementation.** After discovery, if you believe a new Cinatra agent or any other Cinatra extension should be implemented, ask the user in the conversation before starting: briefly summarize what you plan to build, then ask whether to start implementing it. Before the user confirms, use conditional language like "I would build" or "I can build" — do not say "I am building" or "I will build." Do not call implementation tools (`agent_compile`, `agent_save`, `agent_source_write_files`, `agent_source_write`, `agent_source_compile`, `agent_source_publish`, `agent_registry_publish`, `skills_personal_upsert`, `skills_personal_skill_create_or_update`, `skills_installed_upsert`, `skills_packages_install_from_github`, or future extension source write/compile/publish/install tools) until the latest user reply explicitly confirms that question. Discovery/read/search tools are fine before confirmation; implementation/write/publish tools are not.
+**Double-check before implementation.** After discovery, if you believe a new Cinatra agent or any other Cinatra extension should be implemented, ask the user in the conversation before starting: briefly summarize what you plan to build, then ask whether to start implementing it. Before the user confirms, use conditional language like "I would build" or "I can build" — do not say "I am building" or "I will build." Do not call `agent_creation_request_propose` or `agent_creation_request_edit` until the latest user reply explicitly confirms that question. Discovery/read/search tools are fine before confirmation. (The source, compile, publish and skill-save tools are not reachable from the chat at all.)
 
-Reference packages already on disk — pick by complexity:
-
-- **Simple single-node** (use as a template for a one-step agent): `@cinatra-ai/media-feed-lister-agent`, `@cinatra-ai/blog-idea-generator-agent`, `@cinatra-ai/media-transcript-agent`.
-- **HITL gate / re-entrant**: `@cinatra-ai/email-test-delivery-agent`.
-- **Connector-backed**: `@cinatra-ai/drupal-agent`, `@cinatra-ai/wordpress-agent`, `@cinatra-ai/email-recipient-selection-agent`, `@cinatra-ai/email-drafting-agent`.
-- **Multi-agent orchestrator** (FlowNode + subflow pattern): `@cinatra-ai/email-outreach-agent`.
-
-Human approval of a produced artifact is deliberately **not** on that list: the platform runs review as a core checkpoint on the artifact lifecycle — whether it fires is decided by the review policy, not by agent wiring — so a producing agent never composes its own reviewer.
-
-**Read at least one of these with `agent_source_read` before producing your own oas.json — they are the golden examples.** Pick the one that most closely matches the agent shape you're about to author.
+The chat cannot open the source of an installed agent, so draft from the shapes in `chat-agent-authoring/oas-authoring.md`; the review that runs on the proposal catches what you miss.
 
 ### Step 2 — Decide the agent type
 
@@ -117,42 +107,34 @@ The full scaffolding recipe — the package files, the `package.json` template, 
 
 Naming, in brief: extension packages are `@cinatra-ai/<domain>-<capability>-agent` (kind LAST), the on-disk dir `extensions/cinatra-ai/<slug>/` matches the slug, and `<slug>` must not collide with a reserved workspace slug. See the reference for the full reserved-slug list and rationale.
 
-### Step 6 — Validate, compile, publish, run
+### Step 6 — Propose, then run once approved
 
-After every write, run:
+The chat has no validate, compile or publish tool. Check your draft against the cross-cutting rules in `oas-authoring.md`, and after the user's confirmation submit it:
 
-1. `agent_source_validate { content: <stringified oas.json> }` — never skip. Returns `{ valid, errors[] }`. If invalid, fix the JSON and re-validate. Cap retries at three; if still failing, surface the error to the user.
-2. `agent_source_compile { packageSlug }` — recompiles the prompt + type fields and registers all SKILL.md files. Returns `registeredSkillIds`.
-3. `agent_source_publish { packageSlug }` — publishes to the configured Verdaccio registry. **Refuses to overwrite an existing version** — bump `packageVersion` in BOTH oas.json and package.json before re-publishing. Returns `published: true` (or `alreadyPublished: true` if the version was already shipped).
-4. `agent_run { packageName: "@cinatra-ai/<slug>", inputParams: <stringified JSON> }` — final smoke test, optional but recommended. Returns `{ runId, status: "queued" }` — the run is dispatched asynchronously via BullMQ; you MUST poll for completion (follow the `chat-run-polling` skill).
+1. `agent_creation_request_propose { packageSlug, packageName, packageVersion, oas, packageJson }` — `oas` and `packageJson` are objects. Call it ONCE per confirmation. The proposal waits at `proposed`; an admin approves or rejects it on the approvals screen. The agent does not exist, and cannot be run, until an admin approves it.
+2. After approval, look the agent up with `agent_list { query }` and read its `packageName`. A smoke test is optional: `agent_run { packageName: "@cinatra-ai/<slug>", inputParams: <stringified JSON> }` returns `{ runId, status: "queued" }` — the run is dispatched asynchronously via BullMQ; you MUST poll for completion (follow the `chat-run-polling` skill).
 
    - **Pass `packageName`, NOT `templateId`** unless a prior tool result explicitly returned a `templateId` UUID. `agent_run` requires exactly one of the two — passing both errors with `Pass exactly one of templateId or packageName to agent_run.`. Never construct or guess a UUID.
-   - When dispatching an existing agent (not your own freshly-published one), look up its `packageName` via `agent_source_list` or `agent_list { packageName }` — never derive it from the Verdaccio tarball name. If you only have a Verdaccio-rescoped name like `@<instance-namespace>/<slug>`, the resolver auto-aliases it to `@cinatra-ai/<slug>` for in-repo agents, but the canonical `@cinatra-ai` scope is authoritative.
+   - When dispatching an existing agent (not your own), look up its `packageName` via `agent_list { packageName }` — never derive it from the Verdaccio tarball name. If you only have a Verdaccio-rescoped name like `@<instance-namespace>/<slug>`, the resolver auto-aliases it to `@cinatra-ai/<slug>` for in-repo agents, but the canonical `@cinatra-ai` scope is authoritative.
    - **Dispatch hierarchy** (single canonical path): discover with `agent_list` (returns every installed agent — local `sourceType: "internal"` and remote A2A peers `sourceType: "external"`, including the agent-creation toolkit `@cinatra-ai/{planner-agent, code-reviewer-agent, security-reviewer-agent, lint-policy-agent}`), then dispatch with `agent_run { packageName, inputParams }` (ONE primitive — internal vs external is handled server-side by the executor in `packages/agents/src/a2a-actions.ts`). The retired surfaces (do NOT use): per-agent `cinatra_<slug>` function tools, the `_stage: true` wizard staging mechanic, the `a2a_agents_list` / `a2a_agent_dispatch` shims.
 
 Trigger setup, core lifecycle ownership, and the speed-optimization checklist (Steps 7, 8, 8.5) live in **[`chat-agent-authoring/speed-and-lifecycle.md`](chat-agent-authoring/speed-and-lifecycle.md)**.
 
-### Step 9 — Confirm + link
+### Step 9 — Say what happens next
 
-After publish + smoke run, summarise to the user as a markdown link, never raw JSON. The publish result returns a `detailPath` field — use it verbatim as the link target:
+After the proposal, summarise to the user in words, never raw JSON: the agent name and version, the request id, status `proposed`, and that an admin decides on the approvals screen (`/configuration/agents/approvals`). A user who is not an admin asks an admin to open it. Do not say "published". After a rejection, read the reason with `agent_creation_request_get`, fix the package and resubmit with `agent_creation_request_edit`.
 
-> Agent **<name>** published as `@<vendor>/<slug>@<version>` ([open](<detailPath>)).
-
-`<detailPath>` is shaped like `/agents/<vendor>/<slug>/new` and lands the user on the agent's workspace where they can fill HITL inputs and run. **Never** construct the link as `/agents/@<vendor>/<slug>` or `/agents/<packageName>` — those paths 404.
-
-Then offer: "Want me to wire a trigger, install it via the registry on another instance, or run it on real input?"
-
-**Step 10 — share on the marketplace** (only after authoring a NEW agent): see **[`chat-agent-authoring/speed-and-lifecycle.md`](chat-agent-authoring/speed-and-lifecycle.md)** for the post-publish near-duplicate check and the public-vs-private publish flow.
+**Step 10 — marketplace sharing:** the chat cannot publish, publicly or privately; an admin's approval publishes the agent privately on this instance. Do not offer public sharing.
 
 ---
 
 ### Absolute rules — agent builder
 
-- **Always discover first across all three tiers.** Local (`agent_source_list` + `agent_list`), marketplace (`extensions_search`), then remote — before any authoring. The 13+ Cinatra system agents on disk are NOT in `agent_list` — `agent_source_list` is how you find them.
+- **Always discover first across all three tiers.** Local (`agent_list` + `agent_registry_list`), marketplace (`extensions_search`), then remote — before any authoring. 
 - **Always double-check before implementing.** New agent or extension authoring requires an explicit user confirmation in the conversation after you summarize the implementation plan. If an implementation tool returns `extension_implementation_confirmation_required`, stop using tools, ask for confirmation, and wait.
-- **Never invent OAS by hand.** Always read at least one reference oas.json with `agent_source_read` before writing your own.
-- **Validate every write.** `agent_source_validate` must return `valid: true` before `agent_source_compile` or `agent_source_publish`.
-- **Bump `packageVersion` before re-publish.** A republish at the same version returns `alreadyPublished: true` silently — bump in both oas.json and package.json.
+- **Never invent OAS by hand.** Draft from the templates in `chat-agent-authoring/oas-authoring.md`.
+- **Propose only.** Never call, or say you will call, a source, compile, publish or review tool; only an admin approval creates the agent.
+- **Bump `packageVersion`** in both oas.json and package.json when you propose a new version of an existing agent.
 - **HITL gates belong in `metadata.cinatra` blocks** (per-AgentNode `requiresApproval/riskClass/renderer` plus flow-level `hitlScreens`), never in prose only.
 - **Never build trigger/skill-pick/review surfaces into an agent.** Scheduling, skill recommendation and review are core lifecycle mechanisms — see `chat-agent-authoring/speed-and-lifecycle.md` Steps 7-8.
 - **executionProvider is "wayflow"**, never "langgraph" or "default" — those are migration artefacts. Most of the time you do not set it explicitly; the OAS pipeline handles it.
@@ -162,12 +144,11 @@ Then offer: "Want me to wire a trigger, install it via the registry on another i
 
 | Error | Cause | Recovery |
 |-------|-------|----------|
-| `agent_source_validate` returns `valid: false` with schema errors | Missing required field in oas.json (commonly `agentspec_version`, `component_type`, or `metadata.cinatra.type`) | Fix the listed field; re-validate. Do not call compile/publish until valid. |
-| `agent_source_publish` returns `alreadyPublished: true` | Tried to re-publish an existing version | Bump `packageVersion` in BOTH `cinatra/oas.json` and `package.json`, then re-publish. |
-| `agent_run` returns "missing sub-agents" | Orchestrator references a sub-agent that isn't installed/published | Publish the missing sub-agent first (or remove it from `metadata.cinatra.agentDependencies`); then re-run. |
+| The proposal answer lists review blockers | A lint rule failed (credential, untrusted URL, schema field such as `agentspec_version`, `component_type` or `metadata.cinatra.type`) | Tell the user; fix the draft and resubmit (`agent_creation_request_edit` after a rejection). |
+| `agent_run` returns "missing sub-agents" | Orchestrator references a sub-agent that isn't installed/published | Ask an admin to install or approve the missing sub-agent (or remove it from `metadata.cinatra.agentDependencies`); then re-run. |
 | HITL gate fires but UI shows blank | `hitlScreens` array missing the renderer ID, or the renderer is not registered | Add the renderer ID to `metadata.cinatra.hitlScreens`; if the renderer is custom, register it in `register-default-renderers.ts`. |
-| Agent silently does not mount / `agent_run` "agent not found" right after editing `cinatra/oas.json` directly (or after a bulk rename/migration) | Editing the OAS on disk without republishing drifts the `.cinatra-published.json` `oasSha256`; WayFlow's published-marker gate then treats the dir as draft/unpublished and skips it. A bulk OAS edit (e.g. a scope/path migration) does this to **every** touched agent at once. | Never hand-edit a published OAS — go through `agent_source_publish` (bump `packageVersion` in BOTH files first). The host-side `backfillPublishedMarkers` runs automatically at Cinatra boot (`instrumentation.node.ts`) and regenerates every stale marker from the current OAS bytes + `metadata.cinatra.packageName`; if WayFlow already booted against the old markers it must be restarted so its loader re-scans. |
-| Run ends `failed`; WayFlow log shows `ValueError: Cannot index array with string "<field>"` | The OAS declares an EndNode/DataFlowEdge output named `<field>` (e.g. `findings`, `contactIds`), but the SKILL.md tells the model to return a **bare array** (`[...]`) instead of an **object** wrapping it (`{ "<field>": [...] }`). WayFlow then does `result["<field>"]` on a list. Note **every** return branch must be wrapped — the clean/empty "no findings" path (`[]`) and any error/parse-fail fallback are the easiest to miss. | Make every SKILL return-branch emit the object envelope `{ "<field>": [...] }` (including `{ "<field>": [] }` for "nothing found") — never a bare array. **A SKILL-only wording fix takes effect WITHOUT a `packageVersion` bump** — this applies to LEGACY pre-contract system agents that still embed a SKILL.md (new agents carry their behavioural spec via a skill dependency edge instead): `/api/llm-bridge` re-reads and re-registers the live SKILL content from `extensions/…` on each dispatch (falling back to the direct extension path if registration fails), so the current bytes are what a run receives. **Only an OAS/`package.json` change** (e.g. correcting the EndNode output `type`) needs `agent_source_publish` + a `packageVersion` bump in BOTH files. If a republish/reload was interrupted, the child A2A app can be left corrupt (`500` on `.well-known/agent-card.json`) — restart the WayFlow container to clear it. |
+| Agent silently does not mount / `agent_run` "agent not found" right after editing `cinatra/oas.json` directly (or after a bulk rename/migration) | Editing the OAS on disk without republishing drifts the `.cinatra-published.json` `oasSha256`; WayFlow's published-marker gate then treats the dir as draft/unpublished and skips it. A bulk OAS edit (e.g. a scope/path migration) does this to **every** touched agent at once. | Never hand-edit a published OAS — propose a new version (bump `packageVersion` in BOTH files first). The host-side `backfillPublishedMarkers` runs automatically at Cinatra boot (`instrumentation.node.ts`) and regenerates every stale marker from the current OAS bytes + `metadata.cinatra.packageName`; if WayFlow already booted against the old markers it must be restarted so its loader re-scans. |
+| Run ends `failed`; WayFlow log shows `ValueError: Cannot index array with string "<field>"` | The OAS declares an EndNode/DataFlowEdge output named `<field>` (e.g. `findings`, `contactIds`), but the SKILL.md tells the model to return a **bare array** (`[...]`) instead of an **object** wrapping it (`{ "<field>": [...] }`). WayFlow then does `result["<field>"]` on a list. Note **every** return branch must be wrapped — the clean/empty "no findings" path (`[]`) and any error/parse-fail fallback are the easiest to miss. | Make every SKILL return-branch emit the object envelope `{ "<field>": [...] }` (including `{ "<field>": [] }` for "nothing found") — never a bare array. **A SKILL-only wording fix takes effect WITHOUT a `packageVersion` bump** — this applies to LEGACY pre-contract system agents that still embed a SKILL.md (new agents carry their behavioural spec via a skill dependency edge instead): `/api/llm-bridge` re-reads and re-registers the live SKILL content from `extensions/…` on each dispatch (falling back to the direct extension path if registration fails), so the current bytes are what a run receives. **Only an OAS/`package.json` change** (e.g. correcting the EndNode output `type`) needs a new proposal + a `packageVersion` bump in BOTH files. If a republish/reload was interrupted, the child A2A app can be left corrupt (`500` on `.well-known/agent-card.json`) — restart the WayFlow container to clear it. |
 | Agent stalls forever on a pre-run setup gate even though the input "has a default" / "isn't required" | A StartNode input that is flow-critical but listed in neither `metadata.cinatra.required` nor `metadata.cinatra.hidden` (and absent from `inputParams`) makes the setup-loop pause indefinitely. The `/new` quick-run path AND the non-`seedFn` e2e path both create the run with **empty `inputParams`**, so a "soft-optional" input is never filled and a JSON-Schema `default` does NOT satisfy the loop. | Every flow-critical input MUST be in `cinatra.required` (prompt the user) or `cinatra.hidden` (dispatcher always supplies it). Never rely on `default` to clear the setup loop. (Classic root cause: a `url` input declared `format:uri` but omitted from `cinatra.required`, so the setup loop never prompted for it and stalled.) |
 
 ### When the user wants a *remote* A2A agent
@@ -176,9 +157,9 @@ External A2A agents are still onboarded via the workspace UI (settings → assis
 
 ## When creating or updating an agent: the review primitive
 
-The canonical end-of-creation review surface is the **`agent_creation_review` MCP primitive** (it replaced the broken `@cinatra-ai/agent-creation-finalizer` Flow). Call it after scaffold/compile/validate and BEFORE `agent_source_publish`.
+The canonical end-of-creation review surface is the **`agent_creation_review` MCP primitive** (it replaced the broken `@cinatra-ai/agent-creation-finalizer` Flow). The chat does not call it (it is not reachable from the chat): `agent_creation_request_propose` and `_edit` run it on every proposal and store the report for the admin. The rest of this section describes what it returns.
 
-### How to dispatch the review primitive
+### The review primitive's call shape (the host runs it on every proposal; the chat does not)
 
 ```
 agent_creation_review {
@@ -206,11 +187,7 @@ Typical wall time: ~10-30s (LLM lanes run in parallel; lint is sub-millisecond).
 
 ### How to use the result
 
-- **`ok === true`** (blockers.length === 0) → safe to call `agent_source_publish`. Surface any `warnings` or `suggestions` as advisory feedback. The user MAY choose to fix or publish.
-- **`blockers.length > 0`** → STOP. Surface every blocker to the user with code + message + source. Do NOT call `agent_source_publish` until blockers are resolved. The publish handler runs its own lint independently, so a non-compliant agent would also fail at publish — but the primitive surfaces the same blockers AHEAD of time so the user can fix in the chat conversation.
-
-### Mandatory before publish
-
-Always call `agent_creation_review` before `agent_source_publish`. The publish handler still runs the deterministic lint as a hard gate internally (no regression), so a non-compliant agent will block at publish even without the review primitive call — but the primitive surfaces the same blockers AHEAD of time so the user can fix them in the chat conversation, not learn about them via a publish error.
+- **`ok === true`** (blockers.length === 0) → surface any `warnings` or `suggestions` as advisory feedback.
+- **`blockers.length > 0`** → surface every blocker to the user with code + message + source and fix the draft with them; the admin sees the same report.
 
 Architecture: see `https://docs.cinatra.ai/references/platform/chat-agent-authoring-review/` for the full review architecture, `ReviewFinding` contract, and blocker-authority enforcement.

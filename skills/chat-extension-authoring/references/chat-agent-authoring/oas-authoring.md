@@ -29,9 +29,9 @@ For a brand-new agent, the PACKAGE itself carries two files. They land under the
 }
 ```
 
-The host resolves the edge at install time and delivers the skill bundle into the agent's runs; the skill's fixes then propagate to every consumer without republishing the agent. (An optional `role` field — `matcher` or `authoring` — says WHICH host surface a skill edge feeds; omit it for a plain behavioural-guidance edge.) How to author the skill extension itself — the bundle shape, the SKILL.md frontmatter contract, the `skill_source_*` lifecycle — is `../chat-skill-extension-authoring.md` territory.
+The host resolves the edge at install time and delivers the skill bundle into the agent's runs; the skill's fixes then propagate to every consumer without republishing the agent. (An optional `role` field — `matcher` or `authoring` — says WHICH host surface a skill edge feeds; omit it for a plain behavioural-guidance edge.) A new skill extension cannot be created from the chat yet (see `../chat-skill-extension-authoring.md`); wire the edge only to a skill package that already exists.
 
-Call `agent_source_write_files` once with `packageSlug` and `packageJson` (JSON string) to create #2, then `agent_source_write` for #1. (The tool still accepts a legacy `skillMd` parameter for pre-contract packages — do not use it for new agents; author the guidance as a skill extension and wire the edge instead.) The server normalizes `package.json#name` to `@<vendor>/<packageSlug>` defensively, but you should still emit the correct value the first time.
+Submit both files with one `agent_creation_request_propose` call (`oas` and `packageJson` as objects). (The tool still accepts a legacy `skillMd` parameter for pre-contract packages — do not use it for new agents; wire a skill edge instead.) The server normalizes `package.json#name` to `@<vendor>/<packageSlug>` defensively, but you should still emit the correct value the first time.
 
 Minimal `package.json` template (leaf):
 ```json
@@ -53,7 +53,7 @@ Orchestrator package.json adds `"cinatra": { "agentDependencies": { "@cinatra-ai
 
 Use the canonical OAS Flow 26.1.0 shape.
 
-**Hard rule:** every user-facing input declared on the StartNode MUST appear in either `StartNode.metadata.cinatra.required` (the runtime prompts the user pre-run) or `StartNode.metadata.cinatra.hidden` (the value is always provided programmatically by the dispatcher). An input that appears in neither is silently dropped — the agent runs with whatever was passed in `inputParams`, never prompting the user. The deterministic review (`agent_source_review`) emits a warning for this pattern (`start_node_inputs_without_required`); resolve the warning before publish. Canonical pre-run HITL example: `@cinatra-ai/email-test-delivery-agent` (StartNode declares `metadata.cinatra.required: ["campaignId"]`).
+**Hard rule:** every user-facing input declared on the StartNode MUST appear in either `StartNode.metadata.cinatra.required` (the runtime prompts the user pre-run) or `StartNode.metadata.cinatra.hidden` (the value is always provided programmatically by the dispatcher). An input that appears in neither is silently dropped — the agent runs with whatever was passed in `inputParams`, never prompting the user. The deterministic review that runs on the proposal emits a warning for this pattern (`start_node_inputs_without_required`); resolve the warning before publish. Canonical pre-run HITL example: `@cinatra-ai/email-test-delivery-agent` (StartNode declares `metadata.cinatra.required: ["campaignId"]`).
 
 ### Chat dispatch & inline HITL contract (Phases 298.18 / 298.20 / 298.21)
 
@@ -144,7 +144,7 @@ Here is the smallest possible valid leaf (a `"node"`-type agent that prompts the
 }
 ```
 
-For a flow with a HITL gate, use `@cinatra-ai/email-test-delivery-agent` as the template (call `agent_source_read packageSlug:"email-test-delivery-agent"` first).
+For a flow with a HITL gate, follow the shape of `@cinatra-ai/email-test-delivery-agent`. The chat cannot open its source, so build the gate from the HITL rules in `../chat-agent-authoring.md` (Step 3).
 
 ## Orchestrator pattern (multi-agent compositions)
 
@@ -184,7 +184,7 @@ Rules:
 
 - **NEVER use `A2AAgent` for internal sub-agent composition** (calling another Cinatra agent that runs in the same WayFlow process). A2A is the cross-instance / external protocol. Internal composition must use `FlowNode` + subflow `Flow` (the pattern shown above). This is enforced as a blocker by the runtime-invariant lint rules (the OAS-RUNTIME family) — any `A2AAgent` whose `agent_url` points back at this instance (`{{CINATRA_BASE_URL}}`, `localhost`, `127.0.0.1`, `host.docker.internal`) will fail the pre-publish review and you'll have to rewrite it. Why: wayflowcore's `AgentExecutionStep` explicitly rejects typed `outputs` on `AgentNode`s wrapping `A2AAgent`, so the topology can't return findings to a parent flow; the previous attempt (`@cinatra-ai/agent-creation-finalizer` shipped May 2026) never mounted clean. If you genuinely need cross-instance A2A (different Cinatra deployment, external agent), the scanner emits a `warning` for ambiguous URLs and lets the publish through — read the warning carefully and only proceed if cross-instance is the actual intent.
 - **`FlowNode.flow.$component_ref` MUST point to a `Flow` component in `$referenced_components`** — never to an `Agent`. Code review red flag: an `AgentNode` with an inline `Agent` ref inside an orchestrator. Use `FlowNode` + subflow `Flow` instead.
-- **The subflow `Flow` is a complete OAS Flow** — it has its own `agentspec_version`, `start_node`, `nodes`, `control_flow_connections`, etc. Read the child agent's actual `oas.json` first (via `agent_source_read`) and copy/adapt its inputs + outputs into the subflow's signature.
+- **The subflow `Flow` is a complete OAS Flow** — it has its own `agentspec_version`, `start_node`, `nodes`, `control_flow_connections`, etc. Take the child agent's inputs and outputs from `agent_get` (the chat cannot open its `oas.json`) and copy them into the subflow's signature.
 - **`metadata.cinatra.packageName`** on the FlowNode must match the child package's `packageName` exactly (the dependency map in `package.json` resolves at install time).
 - **HITL gates inside an orchestrator** are owned either by the FlowNode (`metadata.cinatra.gateSteps[]` — see email-outreach-agent for the multi-gate pattern) or by the child sub-flow's own HITL declarations. Pick one — never duplicate.
 
