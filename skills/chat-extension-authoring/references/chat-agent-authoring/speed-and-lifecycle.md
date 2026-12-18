@@ -1,17 +1,11 @@
 # Triggers, lifecycle ownership, speed, and marketplace — chat-agent-authoring
 
-Read `../chat-agent-authoring.md` first. This covers the post-core authoring steps: trigger setup,
-core lifecycle ownership, the speed-optimization checklist, and the marketplace
-post-publish share step.
+Read `../chat-agent-authoring.md` first. This covers what core owns around an agent (scheduling,
+review, skill recommendation) and the speed-optimization checklist you apply to a draft before you propose it.
 
-## Step 7 — Trigger setup (if the user wants scheduling)
+## Step 7 — Scheduling (the chat cannot set a trigger)
 
-When the user mentions "every Monday", "tonight at 6", "once a week", "after the demo", etc., you need to configure a trigger. Scheduling is a platform mechanism — do not wire a trigger step of your own into the workflow:
-
-- Call `agent_run_trigger_set` with the runId from `agent_run` and a trigger config: `{ type: "scheduled", scheduledAt: "<ISO>", timezone: "<IANA>" }` or `{ type: "recurring", cronExpression: "0 9 * * MON", timezone: "America/Chicago" }`.
-- When the schedule is not unambiguous in the request, confirm the trigger type, the instant or cron expression, and the IANA timezone with the user in chat *before* that call rather than guessing.
-
-Once a trigger is set the host holds the run at its trigger gate until release, and the run's persistent Trigger tab is where the user reviews or cancels an armed trigger (release-now is admin-only).
+When the user mentions "every Monday", "tonight at 6", "once a week", "after the demo", scheduling is a platform mechanism — do not wire a trigger step of your own into the agent. The chat has no tool that sets or arms a trigger (`agent_run_trigger_set` is not reachable from the chat), so never say you will schedule a run. Tell the user that scheduling is not something the chat can do, and that an armed trigger is reviewed or cancelled on the run's Trigger tab (releasing a held run now is admin-only).
 
 ## Step 8 — Lifecycle concerns (don't reinvent what core owns)
 
@@ -21,13 +15,13 @@ Skill recommendation, human approval of produced content, and scheduling are **c
 |---------|--------------|
 | Which installed skills apply to a run | The core recommendation checkpoint, evaluated at run start — whether it fires is decided by the policy lattice, not by agent wiring, so a producing agent never composes its own recommender. |
 | Human approval of generated content | The core review checkpoint on the artifact lifecycle, fired by the review policy rather than by agent wiring, so a producing agent never composes its own reviewer to gate its own output. |
-| Firing on a schedule the user picks | The platform trigger mechanism — `agent_run_trigger_set` plus the host trigger gate and the run's Trigger tab (Step 7). |
+| Firing on a schedule the user picks | The platform trigger mechanism: the host trigger gate and the run's Trigger tab (Step 7). The chat does not set it. |
 
 Composing a sub-agent is still the right move when the sub-agent does real domain work. In that case use the orchestrator FlowNode/subflow pattern in `oas-authoring.md`: add the sub-agent to `cinatra.agentDependencies` in `package.json`, list any renderer ID it contributes in the orchestrator's `metadata.cinatra.hitlScreens`, and reference it inside `$referenced_components`.
 
 ## Step 8.5 — Speed-optimization checklist
 
-Before publishing, audit the OAS for these patterns. Each is a latency/cost tax with a known fix:
+Before you propose, audit your draft OAS for these patterns. Each is a latency/cost tax with a known fix:
 
 **A. Deterministic-dispatch wrapped in `/api/llm-bridge` is the #1 latency killer.**
 
@@ -59,19 +53,6 @@ Don't over-declare outputs the EndNode won't consume — extra `outputs[]` entri
 
 Re-using an agent that already ships (the reference packages in `../chat-agent-authoring.md` Step 1) as a `FlowNode` subflow — never `A2AAgent`, which `oas-authoring.md` blocks for internal composition — is cheaper than re-implementing its behaviour in a new agent, and that agent's performance fixes then propagate automatically. Review and skill recommendation are not on that list: both are core lifecycle checkpoints, so dispatching an agent to approve your own output or to pick its own skills adds a whole sub-run of latency for a gate the platform already owns and fires by policy.
 
-## Step 10 — Offer to share on the marketplace (only after authoring a NEW agent)
+## Step 10 — Sharing on the marketplace (not from the chat)
 
-Skip this step entirely when the user's request was satisfied by an existing agent — there's nothing new to share.
-
-After successfully publishing a NEW agent, check whether a very similar agent already lives on the public marketplace:
-
-1. Run a **fresh** `extensions_search { query: "<keywords that describe the agent you just published — not your original request>" }`. This is a SEPARATE call from the Tier 2 search you did during discovery: your initial query reflected what the user asked for; the post-publish query should reflect what you actually built (which may use different terminology). Do NOT skip this and reuse the earlier result — the keywords have shifted, and Step 1 might have been done with a different query before you settled on the final agent's vocabulary. If the search returns a clear near-duplicate (same purpose, similar inputs/outputs), surface it briefly: "I noticed `@<owner>/<slug>` on the marketplace does something similar — heads up." Do **not** auto-publish in that case.
-2. If no near-duplicate exists, ask the user:
-
-   > Want to share this agent on the public marketplace at `registry.cinatra.ai`? Publishing **publicly** uploads it to the marketplace so anyone running Cinatra can discover and install it. The default is **private** — the agent stays on this instance only (it isn't sent to the marketplace at all).
-
-3. If the user wants to publish publicly, call `agent_source_publish` with `destination: "public"`. (`agent_source_publish destination: "private"` is the default and just keeps the package on this instance — it does NOT upload to the marketplace.) Bump `packageVersion` in both oas.json and package.json first if you've already shipped the same version, since the registry refuses to overwrite an existing version. Never publish without explicit user confirmation. Do not promise per-recipient invite lists — the registry has no invite mechanism today.
-
-4. If the user declines public sharing, that's fine — the agent stays on this instance. Don't ask again later in the same conversation.
-
-Do NOT run this step for instance-private agents that reference local-only resources (a specific WordPress instance the user has connected, a contact list, etc.) — those can't be meaningfully reused by others. Just confirm + link as in Step 9 and stop.
+The chat cannot publish, publicly or privately: an admin's approval publishes the agent privately on this instance. Do not offer to share an agent on the public marketplace, and do not promise it. If the user asks, say the chat cannot do it. Do not promise a per-recipient invite list either; the registry has no invite mechanism today.

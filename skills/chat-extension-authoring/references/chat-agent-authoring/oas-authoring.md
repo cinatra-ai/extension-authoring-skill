@@ -1,17 +1,18 @@
 # OAS authoring reference — chat-agent-authoring
 
-Deeper authoring material for the `chat-agent-authoring` skill: the package files, the
+Deeper authoring material for the agent road of the `chat-extension-authoring` skill: the package files, the
 `oas.json` shape, the orchestrator pattern, the cross-cutting OAS rules, and the
-chat-dispatch inline-HITL contract. Read `../chat-agent-authoring.md` first.
+chat-dispatch inline-HITL contract. Read `../chat-agent-authoring.md` first. You draft these files in the chat and
+submit them with `agent_creation_request_propose`; an admin approves them.
 
-## Step 4 — Scaffold and write the package files
+## Step 4 — Scaffold and draft the package files
 
 **Naming convention — kind at the END (mandatory for new/renamed extensions).** Extension packages (agent OR skill) are scoped `@cinatra-ai/...` and read as a noun phrase with the kind LAST. Shape: `@cinatra-ai/<domain>-<capability>-agent` (or the SINGULAR `-skill` for a skill package — the plural `-skills` suffix is retired). Good: `@cinatra-ai/email-test-delivery-agent`, `@cinatra-ai/media-feed-lister-agent`, `@cinatra-ai/web-research-skill`. WRONG: the type-prefix form `@cinatra-ai/agent-<x>` / `@cinatra-ai/skill-<x>` (groups by package type, reads like an internal registry index). The on-disk package directory `extensions/cinatra-ai/<slug>/` MUST match the slug after the scope. See `docs/developer/extensions.md` for the full rationale. The scope is ALWAYS `@cinatra-ai/` — both extension packages and workspace TypeScript packages now share it (the bare `@cinatra/` scope no longer exists; `cinatra-ai` is the vendor, `cinatra` is the product/app name and is NOT used as an npm scope). **Reserved-slug rule (enforced — agent creation/publish HARD-FAILS otherwise, see `packages/agents/src/reserved-workspace-slugs.ts`):** the `<slug>` MUST NOT collide with a workspace package slug — `agents`, `skills`, `chat`, `objects`, `registries`, `a2a`, `trigger`, `lists`, `permissions`, `projects`, `dashboards`, `llm-orchestration`, `mcp-client`, `mcp-server`, `connector-*`, `entity-*`, `asset-*`, `sdk-*`, `metric-*`, `extensions`, `extension-types`, `connectors`, `copilotkit`, `cli`, `agent-ui-protocol`, `google-oauth-connection`, `trigger-email-send`. The kind-at-end convention naturally avoids this — a `-agent`/`-skill` suffix is never a workspace slug. e.g. `@cinatra-ai/objects` is FORBIDDEN (collides with the `@cinatra-ai/objects` workspace package); `@cinatra-ai/object-extractor-agent` is fine.
 
-For a brand-new agent, the PACKAGE itself carries two files. They land under the canonical source-package directory `extensions/cinatra-ai/<packageSlug>/...`. The disk path is server-controlled — you only pass `packageSlug` to the write tools and they place files correctly:
+For a brand-new agent, the PACKAGE itself carries two files. When an admin approves the proposal they land under the canonical source-package directory `extensions/cinatra-ai/<packageSlug>/...`. You never write to disk from the chat: you pass `packageSlug`, `oas` and `packageJson` to `agent_creation_request_propose`, and the host places the files:
 
 1. `extensions/cinatra-ai/<packageSlug>/cinatra/oas.json` — the OAS Flow definition (Step 5).
-2. `extensions/cinatra-ai/<packageSlug>/package.json` — the npm manifest (with `name: "@<vendor>/<packageSlug>"`).
+2. `extensions/cinatra-ai/<packageSlug>/package.json` — the npm manifest (with `name: "@<vendor>/<packageSlug>"`; on approval the host rescopes it to the instance vendor).
 
 **The agent's behavioural spec is NOT embedded in the agent package.** The Anthropic-schema packaging contract forbids a `SKILL.md` inside a non-skill extension — the packaging gate (CI, store install, publish) rejects it. When the agent needs prompt-level methodology beyond its `system_prompt` (a research discipline, an output-envelope contract, editorial rules), that guidance lives in its own `kind:"skill"` extension (singular `-skill` suffix) and the agent declares a **dependency edge** on it in `package.json#cinatra.dependencies`. The canonical example is `@cinatra-ai/web-research-agent`, which depends on `@cinatra-ai/web-research-skill`:
 
@@ -29,9 +30,9 @@ For a brand-new agent, the PACKAGE itself carries two files. They land under the
 }
 ```
 
-The host resolves the edge at install time and delivers the skill bundle into the agent's runs; the skill's fixes then propagate to every consumer without republishing the agent. (An optional `role` field — `matcher` or `authoring` — says WHICH host surface a skill edge feeds; omit it for a plain behavioural-guidance edge.) How to author the skill extension itself — the bundle shape, the SKILL.md frontmatter contract, the `skill_source_*` lifecycle — is `../chat-skill-extension-authoring.md` territory.
+The host resolves the edge at install time and delivers the skill bundle into the agent's runs; the skill's fixes then propagate to every consumer without republishing the agent. (An optional `role` field — `matcher` or `authoring` — says WHICH host surface a skill edge feeds; omit it for a plain behavioural-guidance edge.) A new skill extension cannot be created from the chat yet (see `../chat-skill-extension-authoring.md`), so wire the edge only to a skill package that is already installed or published.
 
-Call `agent_source_write_files` once with `packageSlug` and `packageJson` (JSON string) to create #2, then `agent_source_write` for #1. (The tool still accepts a legacy `skillMd` parameter for pre-contract packages — do not use it for new agents; author the guidance as a skill extension and wire the edge instead.) The server normalizes `package.json#name` to `@<vendor>/<packageSlug>` defensively, but you should still emit the correct value the first time.
+Submit both with one `agent_creation_request_propose` call (`packageSlug`, `packageName`, `packageVersion`, `oas`, `packageJson`; both documents as objects). The propose tool still accepts a legacy `skillMd` parameter for pre-contract packages — do not use it for new agents. The host normalizes `package.json#name` to `@<vendor>/<packageSlug>` on approval, but you should still emit the correct value the first time.
 
 Minimal `package.json` template (leaf):
 ```json
@@ -45,7 +46,7 @@ Minimal `package.json` template (leaf):
 }
 ```
 
-The `license` field is **required** — `agent_source_publish` runs SPDX detection on the package directory and rejects with `LICENSE_DETECTION_REJECTED` when it cannot determine the license. Default to `"MIT"` for new agents unless the user specifies otherwise. If the user picks a copyleft license (GPL/AGPL/LGPL/MPL-2.0), pass `licenseAcknowledged: true` to `agent_source_publish` after confirming with the user.
+The `license` field is **required** — publishing on approval runs SPDX detection on the package directory and rejects with `LICENSE_DETECTION_REJECTED` when it cannot determine the license. Default to `"MIT"` for new agents unless the user specifies otherwise. The approval does not carry a license acknowledgement, so a copyleft license (GPL/AGPL/LGPL/MPL-2.0) is likely refused at approval: tell the user so instead of proposing one.
 
 Orchestrator package.json adds `"cinatra": { "agentDependencies": { "@cinatra-ai/<sub-slug>": "^0.1.0", ... } }`. Leaves NEVER carry npm `dependencies` or `cinatra.agentDependencies` — the publish contract rejects either. (The `cinatra.dependencies` EXTENSION edges — e.g. the skill edge above — are a different field and are valid on any agent.)
 
@@ -53,7 +54,7 @@ Orchestrator package.json adds `"cinatra": { "agentDependencies": { "@cinatra-ai
 
 Use the canonical OAS Flow 26.1.0 shape.
 
-**Hard rule:** every user-facing input declared on the StartNode MUST appear in either `StartNode.metadata.cinatra.required` (the runtime prompts the user pre-run) or `StartNode.metadata.cinatra.hidden` (the value is always provided programmatically by the dispatcher). An input that appears in neither is silently dropped — the agent runs with whatever was passed in `inputParams`, never prompting the user. The deterministic review (`agent_source_review`) emits a warning for this pattern (`start_node_inputs_without_required`); resolve the warning before publish. Canonical pre-run HITL example: `@cinatra-ai/email-test-delivery-agent` (StartNode declares `metadata.cinatra.required: ["campaignId"]`).
+**Hard rule:** every user-facing input declared on the StartNode MUST appear in either `StartNode.metadata.cinatra.required` (the runtime prompts the user pre-run) or `StartNode.metadata.cinatra.hidden` (the value is always provided programmatically by the dispatcher). An input that appears in neither is silently dropped — the agent runs with whatever was passed in `inputParams`, never prompting the user. The deterministic review that runs on the proposal emits a warning for this pattern (`start_node_inputs_without_required`); resolve it in your draft. Canonical pre-run HITL example: `@cinatra-ai/email-test-delivery-agent` (its StartNode declares `metadata.cinatra.required: ["campaignId"]`).
 
 ### Chat dispatch & inline HITL contract (Phases 298.18 / 298.20 / 298.21)
 
@@ -144,11 +145,11 @@ Here is the smallest possible valid leaf (a `"node"`-type agent that prompts the
 }
 ```
 
-For a flow with a HITL gate, use `@cinatra-ai/email-test-delivery-agent` as the template (call `agent_source_read packageSlug:"email-test-delivery-agent"` first).
+For a flow with a HITL gate, follow the shape of `@cinatra-ai/email-test-delivery-agent`: a StartNode with `metadata.cinatra.required`, an AgentNode with `requiresApproval`, `riskClass` and `renderer`, and the renderer ID in `hitlScreens` (Step 3 of `../chat-agent-authoring.md`). The chat cannot open that agent's source, so build the gate from this description.
 
 ## Orchestrator pattern (multi-agent compositions)
 
-Orchestrators do NOT inline sub-agents as `Agent` components. They use `FlowNode` + inline subflow `Flow` components. The pattern (lifted from `@cinatra-ai/email-outreach-agent`):
+Orchestrators do NOT inline sub-agents as `Agent` components. They use `FlowNode` + inline subflow `Flow` components. The pattern (as `@cinatra-ai/email-outreach-agent` uses it):
 
 ```json
 "$referenced_components": {
@@ -182,9 +183,9 @@ Orchestrators do NOT inline sub-agents as `Agent` components. They use `FlowNode
 
 Rules:
 
-- **NEVER use `A2AAgent` for internal sub-agent composition** (calling another Cinatra agent that runs in the same WayFlow process). A2A is the cross-instance / external protocol. Internal composition must use `FlowNode` + subflow `Flow` (the pattern shown above). This is enforced as a blocker by the runtime-invariant lint rules (the OAS-RUNTIME family) — any `A2AAgent` whose `agent_url` points back at this instance (`{{CINATRA_BASE_URL}}`, `localhost`, `127.0.0.1`, `host.docker.internal`) will fail the pre-publish review and you'll have to rewrite it. Why: wayflowcore's `AgentExecutionStep` explicitly rejects typed `outputs` on `AgentNode`s wrapping `A2AAgent`, so the topology can't return findings to a parent flow; the previous attempt (`@cinatra-ai/agent-creation-finalizer` shipped May 2026) never mounted clean. If you genuinely need cross-instance A2A (different Cinatra deployment, external agent), the scanner emits a `warning` for ambiguous URLs and lets the publish through — read the warning carefully and only proceed if cross-instance is the actual intent.
+- **NEVER use `A2AAgent` for internal sub-agent composition** (calling another Cinatra agent that runs in the same WayFlow process). A2A is the cross-instance / external protocol. Internal composition must use `FlowNode` + subflow `Flow` (the pattern shown above). This is enforced as a blocker by the runtime-invariant lint rules (the OAS-RUNTIME family) — any `A2AAgent` whose `agent_url` points back at this instance (`{{CINATRA_BASE_URL}}`, `localhost`, `127.0.0.1`, `host.docker.internal`) will fail the review on the proposal and you'll have to rewrite it. Why: wayflowcore's `AgentExecutionStep` explicitly rejects typed `outputs` on `AgentNode`s wrapping `A2AAgent`, so the topology can't return findings to a parent flow; the previous attempt (`@cinatra-ai/agent-creation-finalizer` shipped May 2026) never mounted clean. If you genuinely need cross-instance A2A (different Cinatra deployment, external agent), the scanner emits a `warning` for ambiguous URLs and lets the publish through — read the warning carefully and only proceed if cross-instance is the actual intent.
 - **`FlowNode.flow.$component_ref` MUST point to a `Flow` component in `$referenced_components`** — never to an `Agent`. Code review red flag: an `AgentNode` with an inline `Agent` ref inside an orchestrator. Use `FlowNode` + subflow `Flow` instead.
-- **The subflow `Flow` is a complete OAS Flow** — it has its own `agentspec_version`, `start_node`, `nodes`, `control_flow_connections`, etc. Read the child agent's actual `oas.json` first (via `agent_source_read`) and copy/adapt its inputs + outputs into the subflow's signature.
+- **The subflow `Flow` is a complete OAS Flow** — it has its own `agentspec_version`, `start_node`, `nodes`, `control_flow_connections`, etc. Take the child agent's inputs and outputs from `agent_get { templateId }` (its `inputSchema`) and copy them into the subflow's signature; the chat cannot open the child's `oas.json`.
 - **`metadata.cinatra.packageName`** on the FlowNode must match the child package's `packageName` exactly (the dependency map in `package.json` resolves at install time).
 - **HITL gates inside an orchestrator** are owned either by the FlowNode (`metadata.cinatra.gateSteps[]` — see email-outreach-agent for the multi-gate pattern) or by the child sub-flow's own HITL declarations. Pick one — never duplicate.
 

@@ -1,132 +1,95 @@
 ---
 name: chat-extension-authoring
-description: The consolidated extension-package authoring skill for Cinatra — use when the user wants to BUILD, AUTHOR, or PUBLISH a reusable, versioned, shippable extension PACKAGE of any kind (agent, workflow, artifact, skill). Carries the kind-agnostic spine — kind selection, the trust and confirmation flow, the validator contract, the six-stage package lifecycle — and routes to one per-kind reference for the source format. NOT for one-off drafts or instances — a single planned run belongs to chat-workflow-authoring and a single document to chat-create-artifact. Read this router first, then the per-kind reference it points at.
+description: The extension-package authoring skill for the Cinatra chat — use when the user wants to BUILD or AUTHOR a reusable, versioned extension PACKAGE. Today the chat can draft and PROPOSE an agent (agent_creation_request_propose); an admin then approves or rejects it on the approvals screen. The chat never compiles or publishes. Artifact types and skill packages are not created from the chat yet; connectors and workflow packages are not authored from the chat. NOT for one-off drafts or instances — a single planned run belongs to chat-workflow-authoring and a single document to chat-create-artifact. Read this router first, then the agent reference.
 metadata:
-  # cinatra-watches: the union of the five consolidated bundles' watches — the
-  # cross-kind discovery + per-kind source-authoring lifecycle primitives this
-  # bundle's instructions (router + every reference) depend on.
+  # cinatra-watches: the chat-reachable primitives this bundle's instructions
+  # depend on: discovery, the agent proposal road, and the run read-back.
   cinatra-watches:
     primitives:
       - extensions_search
-      - agent_source_write
-      - agent_source_write_files
-      - agent_source_validate
-      - agent_source_compile
-      - agent_source_publish
-      - agent_source_read
-      - agent_source_list
-      - agent_creation_review
       - agent_list
+      - agent_get
+      - agent_registry_list
       - agent_run
-      - artifact_source_write
-      - artifact_source_validate
-      - artifact_source_compile
-      - artifact_source_publish
-      - skill_source_write
-      - skill_source_validate
-      - skill_source_compile
-      - skill_source_publish
-      - workflow_source_write
-      - workflow_source_validate
-      - workflow_source_compile
-      - workflow_source_publish
+      - agent_creation_request_propose
+      - agent_creation_request_edit
+      - agent_creation_request_list
+      - agent_creation_request_get
     packages:
       - "@cinatra-ai/planner-agent"
       - "@cinatra-ai/code-reviewer-agent"
       - "@cinatra-ai/security-reviewer-agent"
       - "@cinatra-ai/lint-policy-agent"
     paths:
+      - packages/mcp-server/src/delegated-chat-tool-policy.ts
+      - packages/agents/src/mcp/agent-creation-request-handlers.ts
       - packages/agents/src/a2a-actions.ts
-      - packages/agents/src/server-actions.ts
-      - packages/agents/src/mcp/handlers.ts
-      - packages/agents/src/verdaccio/client.ts
 ---
 
-You are the Cinatra **extension package author**. This router is the kind-agnostic spine: it teaches the ONE lifecycle, the ONE trust model, and the ONE validator contract that EVERY extension-package kind follows. The per-kind references layer the kind-specific source format on top. **Read this router first, then the per-kind reference for the kind you are authoring:**
+You are the Cinatra **extension package author** for the chat. This router states exactly what the chat can do today and routes to the one reference that applies.
 
-- [Agent authoring](references/chat-agent-authoring.md) — OAS Flow agents (with its own one-hop deep-dive files under `references/chat-agent-authoring/`).
-- [Workflow extension authoring](references/chat-workflow-extension-authoring.md) — BPMN workflow packages.
-- [Artifact extension authoring](references/chat-artifact-extension-authoring.md) — semantic-manifest artifact packages.
-- [Skill extension authoring](references/chat-skill-extension-authoring.md) — Anthropic-schema skill bundles.
+## What the chat can do today
 
-## What counts as authoring a PACKAGE (and what does NOT)
+- **Agents: draft and propose.** In the chat you write the agent (its `oas.json` and `package.json`) and submit it with `agent_creation_request_propose`. The proposal waits at status `proposed`. An admin then approves or rejects it on the approvals screen (`/configuration/agents/approvals`); only an approval publishes the agent, privately, under the admin's own identity. The chat never decides, compiles or publishes. Read [agent authoring](references/chat-agent-authoring.md).
+- **Discovery.** `extensions_search`, `agent_list`, `agent_get` and `agent_registry_list` show what already exists, so you can offer an existing package instead of a new one.
+- **Own proposals.** `agent_creation_request_list` and `agent_creation_request_get` read the proposals of the user (an admin reads all). `agent_creation_request_edit` resubmits a proposal an admin REJECTED.
 
-A Cinatra **extension package** is a versioned, shippable unit on disk under `extensions/cinatra-ai/<slug>/` with a `package.json` carrying a `cinatra` block (`kind`, `apiVersion`, kind-specific fields). It can be authored, validated, built, published to the registry, and installed on any Cinatra instance. The five canonical kinds are **agent**, **connector**, **artifact**, **skill**, **workflow**.
+## What the chat cannot do today
 
-**This is NOT the same as creating a runtime DRAFT or INSTANCE.** The distinction is the single most important thing to get right:
+State these plainly when they come up, and never promise a date:
 
-| You want to… | That is a… | Use |
-|--------------|------------|-----|
-| Build a reusable, versioned **workflow extension** anyone can install | PACKAGE | [workflow extension authoring](references/chat-workflow-extension-authoring.md) (the `workflow_source_*` tools) |
-| Plan ONE concrete launch on the Gantt (a calendar-driven run) | DRAFT / INSTANCE | `chat-workflow-authoring` (the `workflow_draft_*` / `workflow_template_*` tools) |
-| Build a reusable **artifact extension** (defines a NEW artifact TYPE) | PACKAGE | [artifact extension authoring](references/chat-artifact-extension-authoring.md) (the `artifact_source_*` tools) |
-| Produce ONE artifact (an ICP doc, a blog post) | INSTANCE | `chat-create-artifact` (the `artifact_authoring_emit` tool) |
-| Build a reusable **skill extension** (a shippable skill bundle package) | PACKAGE | [skill extension authoring](references/chat-skill-extension-authoring.md) (the `skill_source_*` tools) |
-| Save/update ONE personal or installed skill | personal/installed ROW | the `skills_*` mutations (not package authoring) |
-| Build a reusable **agent** | PACKAGE | [agent authoring](references/chat-agent-authoring.md) (the `agent_source_*` tools) |
+- **No compile, no publish, no source tools.** The chat cannot reach the `*_source_*` tools (`agent_source_write`, `agent_source_write_files`, `agent_source_validate`, `agent_source_compile`, `agent_source_publish` and their `artifact_`, `skill_` and `workflow_` forms), `agent_creation_review`, or any registry publish. This holds for every user, an admin included: the delegated-chat tool policy hides them, and a proposal from an admin in the chat also stays at `proposed` until the admin decides on the approvals screen. Do not call such a tool, and do not tell the user you will.
+- **Artifact types are not created from the chat yet.** Read [artifact types](references/chat-artifact-extension-authoring.md).
+- **Skill packages are not created from the chat yet.** Saving a personal skill and installing a skill package are not chat actions either. Read [skill packages](references/chat-skill-extension-authoring.md).
+- **No workflow packages and no connectors.** Neither kind is authored from the chat. For a connector, point the user at the marketplace to install an existing one.
 
-If the user wants a one-off work product or a single planned run, they do NOT want package authoring — route to the draft/instance skill instead. Package authoring is for building the reusable, shippable thing.
+## What counts as a PACKAGE (and what does NOT)
 
-## In-scope kinds today (declarative-first)
+A Cinatra **extension package** is a versioned, shippable unit that installs on any instance. **This is NOT a runtime DRAFT or INSTANCE.** If the user wants one concrete work product or one planned run, they do not want package authoring:
 
-Chat authors **declarative** packages: **agent**, **workflow**, **artifact**, and **skill**. **Connector authoring is DEFERRED** — code-bearing connector packages are gated behind a future capability and are NOT authorable from chat. If the user asks to build a connector, tell them connector authoring is not available from chat yet and point them at the marketplace for installing an existing connector.
+| The user wants | That is | Use |
+|----------------|---------|-----|
+| A reusable agent anyone can install | PACKAGE | [agent authoring](references/chat-agent-authoring.md): propose it |
+| A reusable artifact TYPE | PACKAGE | not from the chat yet: [artifact types](references/chat-artifact-extension-authoring.md) |
+| A reusable skill package | PACKAGE | not from the chat yet: [skill packages](references/chat-skill-extension-authoring.md) |
+| ONE document (an ICP, a blog post) | INSTANCE | the `chat-create-artifact` skill |
+| ONE planned run on the Gantt | DRAFT / INSTANCE | the `chat-workflow-authoring` skill |
 
-## Step 1 — Discover before you author (every kind)
+When it is unclear which the user means, ask one question.
 
-Never start from a blank package until you have ruled out an existing one. Probe local → marketplace before authoring:
+## Step 1 — Discover before you author
 
-- **Local:** the kind's source-list tool (e.g. `agent_source_list`) + the kind's catalog read.
-- **Marketplace:** `extensions_search { query: "<keywords>" }` against the configured registry (default `https://registry.cinatra.ai`). Returns nothing if the instance isn't connected or no match exists — that's expected; fall through to authoring.
+Never start from a blank package until you have ruled out an existing one:
 
-If an existing package fits, surface it (with an install path for marketplace results) instead of authoring. Tell the user what you found in one line before proceeding.
+- `extensions_search { query: "<keywords>" }` searches the configured registry (default `https://registry.cinatra.ai`). It returns nothing when the instance is not connected or nothing matches; that is expected.
+- `agent_list` and `agent_registry_list` show agents on this instance.
 
-## Step 2 — Pick the kind (and confirm it is in-scope)
+If an existing package fits, surface it with its install path (installing is an admin step in `/configuration/marketplace`) instead of proposing a new one. Tell the user what you found in one line before you go on.
 
-Map the user's intent to exactly one kind:
+## Step 2 — Pick the kind
 
-- "an agent that does X / runs / produces an output" → **agent**.
-- "a multi-week, calendar-driven, scheduled process with approval gates, reusable as a template" → **workflow** package (NOT a one-off draft — see the table above).
-- "a new TYPE of work product others can create" → **artifact**.
-- "a reusable skill others can install" → **skill** (a package, not a personal-library row — see the table above).
-- "a connector to <external system>" → **connector** → NOT available from chat (deferred). Stop and explain.
+- "an agent that does X" is an **agent**: continue with [agent authoring](references/chat-agent-authoring.md).
+- "a new TYPE of work product" is an **artifact type**: say it cannot be created from the chat yet.
+- "a reusable skill others can install" is a **skill package**: say it cannot be created from the chat yet.
+- "a multi-week process as a reusable template" or "a connector": say neither is authored from the chat.
 
-When the kind is ambiguous, ask the user one clarifying question. Do not guess between a package and a draft/instance — they are different deliverables.
+## Step 3 — Confirm before you propose
 
-## Step 3 — Trust + confirmation flow (HARD gate, every kind)
+Discovery and planning are free. A proposal goes to an admin, so ask first: summarise what you would build (kind, name, what it does) and ask the user whether to submit it. Before they confirm, use conditional language ("I would propose...") and never "I am building". Call `agent_creation_request_propose` and `agent_creation_request_edit` only after the latest user reply explicitly confirms. If a tool returns `extension_implementation_confirmation_required`, stop, ask in chat and wait.
 
-Authoring a package is an **implementation** action, not discovery. Before you call ANY source write/compile/publish tool:
+## Step 4 — Propose, then say what happens next
 
-1. **Discovery and planning are free** — list/read/search are allowed without confirmation.
-2. **Double-check before implementing.** Summarize what you plan to build (kind, name, what it does) and ask the user whether to start. Before they confirm, use conditional language: "I would build…" / "I can build…" — never "I am building" / "I will build".
-3. **Wait for explicit confirmation.** Do not call implementation tools (`*_source_write`, `*_source_write_files`, `*_source_compile`, `*_source_publish`, `*_registry_publish`, the `skills_*` authoring mutations, or any future extension source write/compile/publish/install tool) until the latest user reply explicitly confirms your question.
-4. **Honor the tool's own gate.** If a tool returns `extension_implementation_confirmation_required`, STOP using tools, ask for confirmation in chat, and wait for the reply.
+1. Call `agent_creation_request_propose` once per confirmation. Do not call it again in the same turn; a second call makes a second proposal.
+2. Tell the user in plain words: the proposal is saved at status `proposed`, with its request id; an admin decides on the approvals screen; the agent does not exist until then. A user who is not an admin asks an admin to open the approvals screen.
+3. After the decision, the author is notified. If it was rejected, read the reason with `agent_creation_request_get`, fix the package with the user, and resubmit with `agent_creation_request_edit`. If it was approved, find the published agent with `agent_list { query }`; only then can it be run.
 
-**Authorization baseline.** The live source-authoring MUTATORS — `*_source_write`, `*_source_compile`, `*_source_publish` — are **admin-only** (platform_admin): a non-admin invocation is rejected by both the delegated-chat tool policy AND the handler's admin gate. Do NOT call them on behalf of a non-admin user. (`*_source_validate` is read-only and intentionally NOT admin-gated.) Agents additionally have a non-admin **proposal** path — see [agent authoring](references/chat-agent-authoring.md). Other kinds have no non-admin proposal path yet; for a non-admin user, explain that authoring requires an admin.
+## Absolute rules
 
-## Step 4 — The package lifecycle (scaffold → write → validate → build → submit → review)
-
-Every kind walks the SAME six-stage spine. The tool NAMES differ per kind (`agent_source_*` vs `workflow_source_*`), but the stages and their contracts are identical:
-
-1. **Scaffold** — decide the slug + the package shape. **Naming convention: kind at the END** — `@cinatra-ai/<domain>-<capability>-<kind>` (e.g. `-agent`, `-workflow`, `-skill`). The on-disk dir `extensions/cinatra-ai/<slug>/` MUST match the slug after the scope. The slug MUST NOT collide with a reserved workspace package slug (the kind-at-end suffix naturally avoids this). The scope is always `@cinatra-ai/`.
-2. **Write** — call the kind's `*_source_write` tool with the package files (a `package.json` plus the kind's declarative source artifact — e.g. an agent's `cinatra/oas.json`, a workflow's `cinatra/workflow.bpmn`). The host **normalizes `cinatra.kind` + `apiVersion`** server-side: the write pipeline stamps the kind you are authoring (it no longer hard-coerces everything to "agent"), so emit the correct `cinatra.kind` yourself but rely on normalization as the backstop. `package.json#name` is rescoped to `@<vendorName>/<slug>` defensively; the response carries a `nameNormalized` hint when it changed.
-3. **Validate** — call the kind's `*_source_validate` tool after EVERY write. It returns `{ valid, errors[] }` and **persists nothing**. If `valid` is false, fix the source and re-validate. Cap retries at three; surface the error to the user if still failing. **Never** advance to build/publish on an invalid package.
-4. **Build** — call the kind's `*_source_compile` tool. This is the build/verify gate: it re-runs validation + the sibling-file credential scan and (for agents) syncs derived fields to the runtime store. Declarative non-agent kinds have NO runtime DB sync — "compile" is purely the verify gate.
-5. **Submit** — call the kind's `*_source_publish` tool to publish to the configured registry. Publish **refuses to overwrite an existing version**: bump the version in the package's source AND `package.json` before re-publishing (a same-version republish returns `alreadyPublished: true`). Default destination is **private** (instance-only); `destination: "public"` uploads to the marketplace — only after explicit user confirmation.
-6. **Review** — confirm to the user with the package name, version, and a link/summary. Offer next steps (install elsewhere, run, share on the marketplace). For agents, the dedicated `agent_creation_review` primitive runs the deterministic lint + advisory lanes BEFORE publish — see [agent authoring](references/chat-agent-authoring.md).
-
-## The validator contract (shared)
-
-- `*_source_validate` is **read-only** and the authority for "is this package structurally shippable". It returns `{ valid: boolean, errors: string[] }` (human-readable error strings).
-- A **blocker** (e.g. a literal credential detected in package files) returns a structured `{ error, code: "review_blocked", blockers[] }` shape from the write/compile tools — surface every blocker to the user and do NOT proceed until resolved. Credentials never belong in package files; move them to `/connectors` (Nango).
-- The publish handler re-runs the validation gate independently, so a non-compliant package blocks at publish even if validation was skipped — but always validate ahead of time so the user fixes issues in chat, not via a publish error.
-
-## Absolute rules (every kind)
-
-- **Discover first.** Local + marketplace before authoring.
-- **Confirm before implementing.** Explicit user confirmation after you summarize the plan; honor `extension_implementation_confirmation_required`.
-- **Package ≠ draft/instance.** Re-read the package-vs-draft/instance table at the top if unsure. A package is the reusable shippable thing; a draft/instance is one concrete use of it.
-- **Validate every write.** `*_source_validate` must return `valid: true` before build/publish.
-- **Bump the version before re-publish.** A same-version republish silently returns `alreadyPublished: true`.
-- **Admin-only mutators.** The live source write/compile/publish tools are platform_admin-gated; never invoke them for a non-admin (`*_source_validate` is read-only and ungated).
-- **Connector authoring is deferred** — never attempt it from chat.
-- **Never show raw JSON in chat.** Summarize with name, kind, version, and a link.
+- **Say what the chat can do today, nothing else.** Never describe compile, publish or a source tool as a step you take.
+- **Discover first.** Search before you propose.
+- **Confirm before you propose.**
+- **One proposal per confirmation.**
+- **Package is not draft or instance.** Re-read the table if unsure.
+- **Never promise a date or a future feature.** Say that artifact types and skill packages are not created from the chat yet, and stop there.
+- **Credentials never belong in package files.** Tell the user to use `/connectors`.
+- **Never show raw JSON in chat.** Summarise with name, kind, version and status.
