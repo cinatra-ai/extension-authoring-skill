@@ -27,6 +27,11 @@ test("every reference the router names exists, and the router names every refere
 
 test("the draft contract keeps skills empty and the kind an agent", () => {
   const text = router();
+  // One answer shape only: one key, draft, whose value is the draft object as JSON text (the author agent's step
+  // and its publish card read exactly that).
+  assert.match(text, /Answer exactly one JSON object with exactly one key, `draft`, and nothing else/);
+  assert.match(text, /\{ "draft": "<the draft object as JSON text>" \}/);
+  assert.doesNotMatch(text, /agentName|summary`/);
   assert.match(text, /"skills": \[\]/);
   assert.match(text, /"kind": "agent"/);
 });
@@ -37,4 +42,6 @@ test("the vendored methodology ships with its licence and notice", () => {
     readFileSync(join(BUNDLE, "references", "skill-creator.md"), "utf8"),
     /Vendored from https:\/\/github\.com\/anthropics\/skills at commit 690f15cac7f7b4c055c5ab109c79ed9259934081/,
   );
+  // The notice names every change: the introduction added before the upstream body too.
+  assert.doesNotMatch(readFileSync(join(BUNDLE, "references", "skill-creator.md"), "utf8"), /The body below is unchanged\./);
 });

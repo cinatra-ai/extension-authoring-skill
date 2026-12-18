@@ -27,33 +27,37 @@ Read this router, then the reference for the part you are writing:
 - [The agent package](references/agent-package.md): name, `package.json`, dependencies, what an agent package may and may not carry.
 - [The agent flow](references/agent-flow.md): the `cinatra/oas.json` Flow format, step kinds, the person-facing steps, and every runtime rule the host checks.
 - [The creation road](references/creation-road.md): what happens to your draft after you: the creation review, the proposal and the administrator's decision, the install gate.
-- [Skill authoring methodology](references/skill-creator.md): only when the request needs behaviour guidance written as a skill. A skill is never part of the agent package (see the package reference).
+- [Skill authoring methodology](references/skill-creator.md): how to write behaviour guidance well. Through this road you write it into the system prompts of the flow's model steps; a skill package cannot be created here, and a skill is never part of the agent package (see the package reference).
 
 ## Inputs
 
 - `spec`: the request in the person's words, as the chat confirmed it: what the agent does, what it needs to start, what it gives back, where a person must decide.
 - `packageSlug`: the package slug the chat proposed, or empty. When empty, choose one (see the package reference).
 
-## Output: one typed draft, nothing else
+## Output: one object with one key, `draft`
 
-Emit exactly one JSON object and no prose, no code fence:
+Answer exactly one JSON object with exactly one key, `draft`, and nothing else: no prose, no code fence, no other key. The value of `draft` is the draft object below, written as JSON text (one string):
+
+```json
+{ "draft": "<the draft object as JSON text>" }
+```
+
+The draft object:
 
 ```json
 {
-  "draft": {
-    "package": { "name": "@cinatra-ai/<slug>", "version": "0.1.0", "description": "<one sentence>", "license": "Apache-2.0", "cinatra": { "apiVersion": "cinatra.ai/v1", "kind": "agent" } },
-    "oas": { "agentspec_version": "26.1.0", "component_type": "Flow" },
-    "skills": []
-  }
+  "package": { "name": "@cinatra-ai/<slug>", "version": "0.1.0", "description": "<one sentence>", "license": "Apache-2.0", "cinatra": { "apiVersion": "cinatra.ai/v1", "kind": "agent" } },
+  "oas": { "agentspec_version": "26.1.0", "component_type": "Flow" },
+  "skills": []
 }
 ```
 
-- `package` is the whole `package.json` of the new agent. Every field you put in it reaches the proposal unchanged, its `cinatra.dependencies` included.
+- `package` is the whole `package.json` of the new agent. Every field you put in it reaches the proposal unchanged, its `cinatra.dependencies` included. Its `name` and `description` are what a person reads first.
 - `oas` is the whole `cinatra/oas.json` Flow (the flow reference).
 - `skills` is always empty. An agent package ships no skill; the host refuses a draft that carries one.
 - `cinatra.kind` is `agent`. The host files only agent drafts; the ending of the name decides nothing.
 
-The host reads the draft through a strict gate: prose, a second top-level key, a missing field or a malformed child refuses the whole draft and nothing is filed.
+The person sees your draft text, exactly as you wrote it, on the run's publish card, and the host files that same text once they release it; it refuses any other. Keep it compact: the card holds at most 64 KiB. The host then reads the draft object through a strict gate: text that is not one JSON object, a missing field or a malformed child refuses the whole draft, and nothing is filed.
 
 ## Absolute rules
 

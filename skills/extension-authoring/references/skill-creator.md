@@ -4,15 +4,18 @@ Vendored from https://github.com/anthropics/skills at commit 690f15cac7f7b4c055c
 (skills/skill-creator/SKILL.md). Licensed under the Apache License 2.0; the licence text is in
 skill-creator-LICENSE.txt beside this file.
 Changes made for Cinatra: the YAML front matter (name, description) was removed so the text can serve
-as a reference of the extension-authoring skill, and this notice was added. The body below is unchanged.
+as a reference of the extension-authoring skill, and this notice and the introduction under the first
+heading below (the heading and the paragraph before "# Skill Creator") were added. From "# Skill Creator"
+on, the text is unchanged.
 The upstream eval, benchmark, viewer and packaging scripts the text mentions are not vendored: where the
 text refers to them, do their equivalent in the draft itself.
 -->
 
 # Skill authoring methodology (from Anthropic's skill-creator)
 
-Use this only when a request needs behaviour guidance written as a skill. In Cinatra a skill is its own
-`kind: "skill"` package, never part of an agent package; see `agent-package.md`.
+Use this for how to write behaviour guidance well. Through the author agent's road that guidance goes
+into the system prompts of the flow's model steps: a skill package cannot be created here, and in Cinatra
+a skill is its own `kind: "skill"` package, never part of an agent package; see `agent-package.md`.
 
 # Skill Creator
 

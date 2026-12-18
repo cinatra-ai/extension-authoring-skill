@@ -4,7 +4,7 @@ Read `../SKILL.md` first. This reference says what happens to your draft after y
 
 ## 1. Filing
 
-Your flow's last step hands the draft to the host's `agent_creation_request_propose`. The host files it only for a run of the agent that holds the `agent-author` role, and only when the draft passes the strict draft gate, declares `cinatra.kind` `agent` and carries no skill. The proposal holds your flow and your package file unchanged, under the person who started you.
+The run stops on its publish card, which shows your draft text exactly as you wrote it. Only after the person releases it does the flow's last step hand that text to the host's `agent_creation_request_propose`; the host rebuilds the call from the released text and refuses any other. The host files it only for a run of the agent that holds the `agent-author` role, and only when the draft passes the strict draft gate, declares `cinatra.kind` `agent` and carries no skill. The proposal holds your flow and your package file unchanged, under the person who started you.
 
 ## 2. The creation review
 

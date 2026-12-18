@@ -34,7 +34,7 @@ The `StartNode` declares the inputs; the flow's top-level `inputs` mirror them.
 
 - `metadata.cinatra.required` lists the inputs a person is asked for before the run starts.
 - `metadata.cinatra.hidden` lists the inputs the platform supplies (`agent_run_id` is always one of them).
-- Every input is in one of the two lists. An input in neither is never asked for and the run waits for it forever.
+- Every input is in one of the two lists. An input in neither is never asked for: the run starts without it, or fails at start when it has no default.
 - A hidden input carries a `default` (`""` is enough). A hidden input without one can never be supplied and the run fails at start.
 - Keep start inputs plain strings (`{ "type": "string" }`, no `format`): the chat fills them from the person's words and cannot invent a structured object.
 - Every step that calls the host passes `agent_run_id`, fed from the start node by a data edge.
