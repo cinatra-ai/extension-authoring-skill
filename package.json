@@ -2,7 +2,7 @@
   "name": "@cinatra-ai/extension-authoring-skill",
   "version": "0.1.0",
   "license": "Apache-2.0",
-  "description": "The Cinatra chat assistant's extension-package authoring methodology, stating what the chat can do today: discover existing packages, then draft and propose an agent for admin approval. Artifact types and skill packages are not created from the chat yet. Consolidated from the extension-authoring bundles of @cinatra-ai/assistant-skills (cinatra#2090).",
+  "description": "The Cinatra chat assistant's extension-package authoring methodology — one router bundle carrying the kind-agnostic spine (kind selection, trust/confirmation flow, package lifecycle) with per-kind references for agent, artifact and skill packages. Consolidated from the five extension-authoring bundles of @cinatra-ai/assistant-skills (cinatra#2090).",
   "type": "module",
   "files": [
     "skills"

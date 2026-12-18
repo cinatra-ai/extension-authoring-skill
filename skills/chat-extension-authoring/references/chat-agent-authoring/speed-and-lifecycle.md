@@ -1,11 +1,12 @@
 # Triggers, lifecycle ownership, speed, and marketplace — chat-agent-authoring
 
-Read `../chat-agent-authoring.md` first. This covers what core owns around an agent (scheduling,
-review, skill recommendation) and the speed-optimization checklist you apply to a draft before you propose it.
+Read `../chat-agent-authoring.md` first. This covers the post-core authoring steps: trigger setup,
+core lifecycle ownership, the speed-optimization checklist, and the marketplace
+post-publish share step.
 
 ## Step 7 — Scheduling (the chat cannot set a trigger)
 
-When the user mentions "every Monday", "tonight at 6", "once a week", "after the demo", scheduling is a platform mechanism — do not wire a trigger step of your own into the agent. The chat has no tool that sets or arms a trigger (`agent_run_trigger_set` is not reachable from the chat), so never say you will schedule a run. Tell the user that scheduling is not something the chat can do, and that an armed trigger is reviewed or cancelled on the run's Trigger tab (releasing a held run now is admin-only).
+When the user mentions "every Monday", "tonight at 6", "once a week", scheduling is a platform mechanism — do not wire a trigger step of your own into the workflow. The chat has no tool that sets a trigger (`agent_run_trigger_set` is not reachable from the chat), so never say you will schedule a run. Say so plainly. An armed trigger is reviewed or cancelled on the run's Trigger tab (release-now is admin-only).
 
 ## Step 8 — Lifecycle concerns (don't reinvent what core owns)
 
@@ -15,13 +16,13 @@ Skill recommendation, human approval of produced content, and scheduling are **c
 |---------|--------------|
 | Which installed skills apply to a run | The core recommendation checkpoint, evaluated at run start — whether it fires is decided by the policy lattice, not by agent wiring, so a producing agent never composes its own recommender. |
 | Human approval of generated content | The core review checkpoint on the artifact lifecycle, fired by the review policy rather than by agent wiring, so a producing agent never composes its own reviewer to gate its own output. |
-| Firing on a schedule the user picks | The platform trigger mechanism: the host trigger gate and the run's Trigger tab (Step 7). The chat does not set it. |
+| Firing on a schedule the user picks | The platform trigger mechanism — the host trigger gate and the run's Trigger tab (Step 7). The chat does not set it. |
 
 Composing a sub-agent is still the right move when the sub-agent does real domain work. In that case use the orchestrator FlowNode/subflow pattern in `oas-authoring.md`: add the sub-agent to `cinatra.agentDependencies` in `package.json`, list any renderer ID it contributes in the orchestrator's `metadata.cinatra.hitlScreens`, and reference it inside `$referenced_components`.
 
 ## Step 8.5 — Speed-optimization checklist
 
-Before you propose, audit your draft OAS for these patterns. Each is a latency/cost tax with a known fix:
+Before publishing, audit the OAS for these patterns. Each is a latency/cost tax with a known fix:
 
 **A. Deterministic-dispatch wrapped in `/api/llm-bridge` is the #1 latency killer.**
 
@@ -55,4 +56,4 @@ Re-using an agent that already ships (the reference packages in `../chat-agent-a
 
 ## Step 10 — Sharing on the marketplace (not from the chat)
 
-The chat cannot publish, publicly or privately: an admin's approval publishes the agent privately on this instance. Do not offer to share an agent on the public marketplace, and do not promise it. If the user asks, say the chat cannot do it. Do not promise a per-recipient invite list either; the registry has no invite mechanism today.
+The chat cannot publish, publicly or privately; an admin's approval publishes the agent privately on this instance. Do not offer public sharing, and do not promise per-recipient invite lists — the registry has no invite mechanism today.
