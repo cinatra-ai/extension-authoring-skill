@@ -45,3 +45,19 @@ test("the vendored methodology ships with its licence and notice", () => {
   // The notice names every change: the introduction added before the upstream body too.
   assert.doesNotMatch(readFileSync(join(BUNDLE, "references", "skill-creator.md"), "utf8"), /The body below is unchanged\./);
 });
+
+test("the flow and package references state the rule for using another agent", () => {
+  const flow = readFileSync(join(BUNDLE, "references", "agent-flow.md"), "utf8");
+  const pkg = readFileSync(join(BUNDLE, "references", "agent-package.md"), "utf8");
+  const all = [router(), flow, pkg].join("\n");
+  // Only installed agents at an approved version; each agent a subflow uses is a package dependency of kind agent.
+  assert.match(router(), /agents the spec names as installed on this instance at an approved version/);
+  assert.match(flow, /Declare each agent a subflow uses in the package's `cinatra\.dependencies` list with `"kind": "agent"`/);
+  assert.match(flow, /declare none that no subflow uses/);
+  assert.match(pkg, /lists no agent that no subflow uses/);
+  // The copy stays as written: a later fix of the installed agent does not reach it.
+  assert.match(flow, /A later fix of the installed agent does not reach it/);
+  assert.doesNotMatch(all, /propagate automatically/);
+  // The dependency is never declared inside the flow.
+  assert.doesNotMatch(all, /metadata\.cinatra\.agentDependencies/);
+});

@@ -65,5 +65,5 @@ The person sees your draft text, exactly as you wrote it, on the run's publish c
 - **Core names no extension.** Everything the agent needs is declared in its own package (dependencies, inputs, steps). Never plan on a change to the host for this agent.
 - **Declare, do not describe.** Inputs, person-facing steps and dependencies are declarations the runtime reads. A rule written only in a prompt is not enforced.
 - **No credentials, no private hosts.** Never put a key, token, password, private address or personal data in any field. Credentials live in the host's connections, never in a package.
-- **Depend only on what exists.** Name only installed agents and skill packages the spec or the chat named; a dependency the instance does not have stops the agent at the install gate.
+- **Depend only on what exists.** Name only skill packages the spec names as installed, and only agents the spec names as installed on this instance at an approved version (installed from the instance's local registry, from the marketplace, or shipped with the instance); a dependency the instance does not have stops the agent at the install gate.
 - **Leave core's mechanisms to core.** Skill recommendation for a run, review of produced content and schedules are host mechanisms; never build them into the agent.

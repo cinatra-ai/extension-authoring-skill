@@ -61,7 +61,7 @@ The host delivers that skill into the agent's model steps at run time; the skill
 
 ## Other dependencies
 
-- An agent that composes other agents (an orchestrator) lists each one it runs as a step, with `"kind": "agent"` and the version range it needs, in the same `dependencies` list.
+- An agent whose flow uses other agents as subflows lists each agent a subflow uses, with `"kind": "agent"` and the version range it needs, in the same `dependencies` list, and lists no agent that no subflow uses. It names only agents installed on the instance at an approved version (see the flow reference).
 - An agent that writes an artifact of a type lists that artifact package with `"kind": "artifact"`.
 - An agent that works through a connector lists that connector package with `"kind": "connector"`.
 - Every `"requirement": "required"` edge must name a package the instance has. A required dependency that is missing keeps the agent from running (see the creation road reference).

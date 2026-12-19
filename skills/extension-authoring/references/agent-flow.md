@@ -46,7 +46,7 @@ The `StartNode` declares the inputs; the flow's top-level `inputs` mirror them.
 | Model step | `ApiNode` to `{{CINATRA_BASE_URL}}/api/llm-bridge` | Real judgement: drafting, planning, classifying, generating. |
 | Fixed call | `ApiNode` to `{{CINATRA_BASE_URL}}/api/agents/passthrough` | One host tool called with arguments the flow already has; no model, no cost. |
 | Person decides | `InputMessageNode` | A person must give a value or a decision mid-run. |
-| Another agent | `FlowNode` with an inline subflow `Flow` | The work is an agent that already exists. |
+| Another agent | `FlowNode` with an inline subflow `Flow` | The work is done by an agent installed on this instance. |
 
 ### Model step
 
@@ -110,7 +110,11 @@ A step whose whole job is to call one host tool with values the flow already hol
 
 ### Another agent
 
-An agent that runs another agent inlines it as a subflow: a `FlowNode` whose `flow` points to a complete `Flow` component in `$referenced_components` (its own `agentspec_version`, start and end), with `metadata.cinatra.packageName` set to the child's package name. Copy the child's inputs and outputs into the subflow's signature, and list the child in the package's `dependencies` (`"kind": "agent"`).
+An agent that uses another agent inlines it as a subflow: a `FlowNode` whose `flow` points to a complete `Flow` component in `$referenced_components` (its own `agentspec_version`, start and end), with `metadata.cinatra.packageName` set to the child's package name. Copy the child's inputs and outputs into the subflow's signature.
+
+- Use only an agent the request names as installed on this instance at an approved version: installed from the instance's local registry, from the marketplace, or shipped with the instance.
+- Declare each agent a subflow uses in the package's `cinatra.dependencies` list with `"kind": "agent"` (see the package reference), and declare none that no subflow uses. Declare it in the package file only: an `agentDependencies` key inside the flow declares nothing and is removed when the flow is written.
+- The subflow is part of your flow as you write it. A later fix of the installed agent does not reach it; the new agent changes only when a new version of it is drafted.
 
 - Never use an `A2AAgent` for an agent of this instance: an `agent_url` that points back at the instance is refused. A2A is only for an agent on another system.
 - A `FlowNode` points to a `Flow`, never to an `Agent`.
