@@ -1,26 +1,25 @@
 # Cinatra Extension Authoring Skill
 
-The chat assistant's methodology for authoring Cinatra extension PACKAGES — the reusable, versioned, shippable units that install on any instance. Today the chat drafts and proposes an agent and an admin approves it; the chat never compiles or publishes, and artifact types and skill packages are not created from the chat yet. One router carries the kind-agnostic spine: discover before authoring, confirm before proposing, and the scaffold-to-review lifecycle. It is the content-authoring half of the assistant-skills consolidation, packaged as its own skill.
+The drafting knowledge of the Cinatra author agent. When a person asks the chat for a new agent, the chat confirms the request and starts the author agent; the author agent drafts the new agent package from this skill and files the draft as a proposal, which an administrator approves or rejects. The chat itself does not draft agents and does not read this skill.
 
-**Install:** Install `@cinatra-ai/extension-authoring-skill` in your Cinatra instance; the chat assistant consumes it when a user asks to build or author an extension.
+**Install:** Install `@cinatra-ai/extension-authoring-skill` in your Cinatra instance. The author agent declares it as its skill dependency, so the host delivers it into the author agent's runs.
 
-**Usage:** The skill is delivered into chat sessions by the host — you do not invoke it directly. It routes package-authoring requests to the right kind and hard-gates implementation tools behind explicit user confirmation.
+**Usage:** You do not invoke the skill directly. The host delivers it to the author agent's drafting step.
 
 **Configuration:** None. The skill carries no credentials and reads no settings.
 
-**Development:** Clone the repository and run the shared extension conformance check from the application repository to validate the manifest. The bundle lives in `skills/chat-extension-authoring/` — a `SKILL.md` router plus reference files (the agent-authoring reference keeps its own deep-dive files one hop below).
+**Development:** Clone the repository and run `npm test` to check the bundle's shape, then the shared extension conformance check from the application repository to validate the manifest. The bundle lives in `skills/extension-authoring/`: a `SKILL.md` router plus one-hop reference files.
 
-**Troubleshooting:** If package-authoring chats produce drafts or instances instead of packages, the delivering assistant is not mounting the bundle; a proposal waits at `proposed` until an admin decides on the approvals screen.
+**Troubleshooting:** If the author agent drafts without these rules, check that the author agent's package still declares the skill dependency and that this package is installed and active.
 
 ## Works with
 
-- The Cinatra chat assistant (delegated chat sessions)
-- Any extension declaring a skill dependency on this package
+- `@cinatra-ai/author-agent`, which declares this skill as its dependency
 
 ## Capabilities
 
-- Distinguish a reusable extension PACKAGE from a one-off draft or instance and route accordingly
-- Select the extension kind and walk the scaffold, write, propose, review lifecycle for agents
-- Enforce the trust flow — discovery is free, implementation waits for explicit user confirmation
-- Draft OAS Flow agents and propose them for admin approval; state plainly that artifact types and skill packages are not created from the chat yet
-- Wire behavioural guidance as skill dependency edges instead of embedding skills in non-skill packages
+- State the typed draft contract the author agent emits
+- Describe the agent package: naming, the package file, dependency edges, and what an agent package may never carry (program code, screen modules, skills)
+- Describe the agent flow format and the runtime rules the host checks, the person-facing steps the host draws, and composition of existing agents
+- Describe the road a draft takes: the creation review, the proposal and the administrator's decision, the install gate
+- Carry Anthropic's skill-creator methodology (Apache-2.0, vendored with its notice) for drafts that need behaviour guidance written as a skill
