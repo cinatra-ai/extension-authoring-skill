@@ -13,6 +13,7 @@
   "cinatra": {
     "apiVersion": "cinatra.ai/v1",
     "kind": "skill",
+    "sdkAbiRange": "^2",
     "displayName": "Extension Authoring Skill",
     "skillRole": "injectable",
     "dependencies": [],
